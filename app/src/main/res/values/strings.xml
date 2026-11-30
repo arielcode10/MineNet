@@ -7,5 +7,12 @@
     <string name="change_profile">Change Profile</string>
     <string name="profile_avatar_desc">Profile Avatar</string>
     <string name="no_bio_yet">No bio yet</string>
+    <string name="feed_title">MineNet Feed</string>
+    <string name="add_post">Add Post</string>
+    <string name="author_avatar_desc">Author Avatar</string>
+    <string name="sample_username">PlayerName</string>
+    <string name="sample_caption">Building a mega base in Minecraft!</string>
+    <string name="post_media_desc">Post Media</string>
+    <string name="plus_symbol">+</string>
     <string name="default_web_client_id" translatable="false">YOUR_WEB_CLIENT_ID</string>
 </resources>
