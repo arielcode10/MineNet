@@ -1,10 +1,12 @@
 package com.example.minenet;
 
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
+import android.util.Base64;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -26,10 +28,9 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -77,7 +78,7 @@ public class UserProfile extends AppCompatActivity {
         // Register image picker launcher
         mGetContent = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
             if (uri != null) {
-                saveProfilePictureLocally(uri);
+                saveProfilePictureAsBase64(uri);
             }
         });
 
@@ -92,6 +93,10 @@ public class UserProfile extends AppCompatActivity {
             }
             sharedPreferences.edit().remove(KEY_LOGGED_IN_USER).remove(KEY_USERNAME).remove(KEY_BIO).remove(KEY_IMAGE_PATH).apply();
             Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show();
+
+            Intent intent = new Intent(UserProfile.this, MainActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(intent);
             finish();
         });
     }
@@ -122,7 +127,13 @@ public class UserProfile extends AppCompatActivity {
                             bioTextView.setText(R.string.no_bio_yet);
                         }
                         if (imagePath != null && !imagePath.isEmpty()) {
-                            Object imageModel = imagePath.startsWith("http") ? imagePath : new File(imagePath);
+                            Object imageModel;
+                            if (imagePath.startsWith("data:") || imagePath.startsWith("http")) {
+                                imageModel = imagePath;
+                            } else {
+                                File imgFile = new File(imagePath);
+                                imageModel = imgFile.exists() ? imgFile : R.drawable.minenet;
+                            }
                             Glide.with(this)
                                     .load(imageModel)
                                     .placeholder(R.drawable.minenet)
@@ -154,7 +165,13 @@ public class UserProfile extends AppCompatActivity {
         }
 
         if (savedImage != null && !savedImage.isEmpty()) {
-            Object imageModel = savedImage.startsWith("http") ? savedImage : new File(savedImage);
+            Object imageModel;
+            if (savedImage.startsWith("data:") || savedImage.startsWith("http")) {
+                imageModel = savedImage;
+            } else {
+                File imgFile = new File(savedImage);
+                imageModel = imgFile.exists() ? imgFile : R.drawable.minenet;
+            }
             Glide.with(this)
                     .load(imageModel)
                     .placeholder(R.drawable.minenet)
@@ -162,55 +179,46 @@ public class UserProfile extends AppCompatActivity {
         }
     }
 
-    // function saves pfp locally (until cloud storage available)
-
-    private void saveProfilePictureLocally(Uri imageUri) {
-        try {
-            File directory = new File(getFilesDir(), "profile_images");
-            if (!directory.exists()) {
-                directory.mkdirs();
+    private void saveProfilePictureAsBase64(Uri imageUri) {
+        try (InputStream inputStream = getContentResolver().openInputStream(imageUri);
+             ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[1024];
+            int len;
+            while ((len = inputStream.read(buffer)) != -1) {
+                byteBuffer.write(buffer, 0, len);
             }
+            byte[] imageBytes = byteBuffer.toByteArray();
+            String base64Image = Base64.encodeToString(imageBytes, Base64.DEFAULT);
+            String dataUri = "data:image/jpeg;base64," + base64Image;
 
-            File file = new File(directory, "profile_" + System.currentTimeMillis() + ".jpg");
-
-            try (InputStream inputStream = getContentResolver().openInputStream(imageUri);
-                 OutputStream outputStream = new FileOutputStream(file)) {
-                byte[] buffer = new byte[1024];
-                int length;
-                while ((length = inputStream.read(buffer)) > 0) {
-                    outputStream.write(buffer, 0, length);
-                }
-            }
-
-            String localPath = file.getAbsolutePath();
-            sharedPreferences.edit().putString(KEY_IMAGE_PATH, localPath).apply();
-            updateProfileImagePathInFirestore(localPath);
+            sharedPreferences.edit().putString(KEY_IMAGE_PATH, dataUri).apply();
+            updateProfileImagePathInFirestore(dataUri);
 
             Glide.with(this)
-                    .load(file)
+                    .load(dataUri)
                     .placeholder(R.drawable.minenet)
                     .into(profileImageView);
 
-            Toast.makeText(this, "Profile picture saved locally!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Profile picture saved & synced to cloud!", Toast.LENGTH_SHORT).show();
 
         } catch (Exception e) {
-            Toast.makeText(this, "Failed to save image locally: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Failed to encode image: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
-    private void updateProfileImagePathInFirestore(String localPath) {
+    private void updateProfileImagePathInFirestore(String dataUri) {
         FirebaseUser currentUser = mAuth.getCurrentUser();
         if (currentUser == null) return;
 
         String uid = currentUser.getUid();
-        db.collection("Users").document(uid).update("profile_image_path", localPath)
+        db.collection("Users").document(uid).update("profile_image_path", dataUri)
                 .addOnSuccessListener(aVoid -> loadUserProfile())
                 .addOnFailureListener(e -> {
                     Map<String, Object> userData = new HashMap<>();
                     userData.put("id", uid);
                     userData.put("username", nameTextView.getText().toString());
                     userData.put("bio", bioTextView.getText().toString());
-                    userData.put("profile_image_path", localPath);
+                    userData.put("profile_image_path", dataUri);
 
                     db.collection("Users").document(uid).set(userData);
                 });
@@ -278,7 +286,7 @@ public class UserProfile extends AppCompatActivity {
                         loadUserProfile();
                     });
         } else {
-            Toast.makeText(this, "Profile saved locally!", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Saved locally!", Toast.LENGTH_SHORT).show();
             loadUserProfile();
         }
     }
