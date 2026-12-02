@@ -14,5 +14,6 @@
     <string name="sample_caption">Building a mega base in Minecraft!</string>
     <string name="post_media_desc">Post Media</string>
     <string name="plus_symbol">+</string>
+    <string name="just_now">Just now</string>
     <string name="default_web_client_id" translatable="false">YOUR_WEB_CLIENT_ID</string>
 </resources>

@@ -1,9 +1,13 @@
 package com.example.minenet;
 
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
@@ -16,12 +20,13 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.bumptech.glide.Glide;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -31,9 +36,10 @@ public class Media extends AppCompatActivity {
 
     private FirebaseAuth mAuth;
     private FirebaseFirestore db;
-    private RecyclerView recyclerView;
+    private SharedPreferences sharedPreferences;
     private PostAdapter postAdapter;
     private List<PostModel> postList;
+    private ImageView ivToolbarProfile;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -49,8 +55,9 @@ public class Media extends AppCompatActivity {
 
         mAuth = FirebaseAuth.getInstance();
         db = FirebaseFirestore.getInstance();
+        sharedPreferences = getSharedPreferences("MineNetPrefs", Context.MODE_PRIVATE);
 
-        recyclerView = findViewById(R.id.recyclerViewPosts);
+        RecyclerView recyclerView = findViewById(R.id.recyclerViewPosts);
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
         postList = new ArrayList<>();
         postAdapter = new PostAdapter(this, postList);
@@ -59,12 +66,58 @@ public class Media extends AppCompatActivity {
         View btnAddPost = findViewById(R.id.btnAddPost);
         btnAddPost.setOnClickListener(v -> showAddPostDialog());
 
+        ivToolbarProfile = findViewById(R.id.ivToolbarProfile);
+        ivToolbarProfile.setOnClickListener(v -> {
+            Intent intent = new Intent(Media.this, UserProfile.class);
+            startActivity(intent);
+        });
+
+        loadToolbarProfilePicture();
         loadPosts();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        loadToolbarProfilePicture();
+        loadPosts();
+    }
+
+    private void loadToolbarProfilePicture() {
+        FirebaseUser currentUser = mAuth.getCurrentUser();
+        String docId = (currentUser != null) ? currentUser.getUid() : "profile";
+
+        db.collection("Users").document(docId).get()
+                .addOnSuccessListener(documentSnapshot -> {
+                    if (documentSnapshot.exists()) {
+                        String imagePath = documentSnapshot.getString("profile_image_path");
+                        if (imagePath != null && !imagePath.isEmpty()) {
+                            Object imageModel = imagePath.startsWith("http") ? imagePath : new File(imagePath);
+                            Glide.with(this)
+                                    .load(imageModel)
+                                    .placeholder(R.drawable.minenet)
+                                    .error(R.drawable.minenet)
+                                    .into(ivToolbarProfile);
+                            return;
+                        }
+                    }
+                    // Fallback to local shared preferences
+                    String savedImage = sharedPreferences.getString("profile_image_path", null);
+                    if (savedImage != null && !savedImage.isEmpty()) {
+                        Object imageModel = savedImage.startsWith("http") ? savedImage : new File(savedImage);
+                        Glide.with(this)
+                                .load(imageModel)
+                                .placeholder(R.drawable.minenet)
+                                .into(ivToolbarProfile);
+                    } else {
+                        ivToolbarProfile.setImageDrawable(null);
+                    }
+                })
+                .addOnFailureListener(e -> ivToolbarProfile.setImageDrawable(null));
     }
 
     private void loadPosts() {
         db.collection("Posts")
-                .orderBy("timestamp", Query.Direction.DESCENDING)
                 .get()
                 .addOnSuccessListener(queryDocumentSnapshots -> {
                     postList.clear();
@@ -123,14 +176,18 @@ public class Media extends AppCompatActivity {
 
     private void savePostToFirestore(String caption, String postType, String imagePath) {
         FirebaseUser currentUser = mAuth.getCurrentUser();
-        String userId = (currentUser != null && currentUser.getEmail() != null) ? currentUser.getEmail() : "Player";
+        String uid = (currentUser != null) ? currentUser.getUid() : "local_user";
+        String authorName = (currentUser != null && currentUser.getEmail() != null) ? currentUser.getEmail() : "Player";
+        String postId = "post_" + System.currentTimeMillis();
 
         Map<String, Object> postData = new HashMap<>();
-        postData.put("id", userId);
+        postData.put("id", uid);
+        postData.put("author_name", authorName);
         postData.put("caption", caption);
         postData.put("media_type", postType);
         postData.put("media_path", imagePath);
-        postData.put("timestamp", System.currentTimeMillis());
+        postData.put("post_id", postId);
+        postData.put("timestamp", String.valueOf(System.currentTimeMillis()));
 
         db.collection("Posts").add(postData)
                 .addOnSuccessListener(documentReference -> {
@@ -139,13 +196,14 @@ public class Media extends AppCompatActivity {
                 })
                 .addOnFailureListener(e -> {
                     Toast.makeText(this, "Error publishing post: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    // Fallback to local
                     PostModel localPost = new PostModel();
                     localPost.setCaption(caption);
-                    localPost.setPostType(postType);
-                    localPost.setMediaPath(imagePath);
-                    localPost.setUserId(userId);
-                    localPost.setTimestamp(System.currentTimeMillis());
+                    localPost.setMedia_type(postType);
+                    localPost.setMedia_path(imagePath);
+                    localPost.setId(uid);
+                    localPost.setAuthor_name(authorName);
+                    localPost.setPost_id(postId);
+                    localPost.setTimestamp(String.valueOf(System.currentTimeMillis()));
                     postList.add(0, localPost);
                     postAdapter.notifyDataSetChanged();
                 });

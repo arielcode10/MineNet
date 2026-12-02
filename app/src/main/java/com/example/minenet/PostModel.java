@@ -1,39 +1,38 @@
 package com.example.minenet;
 
-import com.google.firebase.firestore.PropertyName;
-
 public class PostModel {
-    private String id;
+    private String id; // Author's Firebase UID
+    private String author_name; // Author's email or display name
     private String caption;
-    @PropertyName("media_type")
-    private String postType;
-    @PropertyName("media_path")
-    private String mediaPath;
-    private long timestamp;
+    private String media_type;
+    private String media_path;
+    private String post_id;
+    private Object timestamp;
 
     public PostModel() {}
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
 
-    @PropertyName("id")
-    public String getUserId() { return id; }
-    @PropertyName("id")
-    public void setUserId(String userId) { this.id = userId; }
+    public String getAuthor_name() { return author_name; }
+    public void setAuthor_name(String author_name) { this.author_name = author_name; }
 
     public String getCaption() { return caption; }
     public void setCaption(String caption) { this.caption = caption; }
 
-    @PropertyName("media_type")
-    public String getPostType() { return postType; }
-    @PropertyName("media_type")
-    public void setPostType(String postType) { this.postType = postType; }
+    public String getMedia_type() { return media_type; }
+    public void setMedia_type(String media_type) { this.media_type = media_type; }
 
-    @PropertyName("media_path")
-    public String getMediaPath() { return mediaPath; }
-    @PropertyName("media_path")
-    public void setMediaPath(String mediaPath) { this.mediaPath = mediaPath; }
+    public String getMedia_path() { return media_path; }
+    public void setMedia_path(String media_path) { this.media_path = media_path; }
 
-    public long getTimestamp() { return timestamp; }
-    public void setTimestamp(long timestamp) { this.timestamp = timestamp; }
+    public String getPost_id() { return post_id; }
+    public void setPost_id(String post_id) { this.post_id = post_id; }
+
+    public Object getTimestamp() { return timestamp; }
+    public void setTimestamp(Object timestamp) { this.timestamp = timestamp; }
+
+    public String getUserId() { return id; }
+    public String getPostType() { return media_type; }
+    public String getMediaPath() { return media_path; }
 }
