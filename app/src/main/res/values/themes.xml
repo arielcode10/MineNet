@@ -6,4 +6,15 @@
     </style>
 
     <style name="Theme.MineNet" parent="Base.Theme.MineNet" />
+
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+        <!-- Background color of the splash screen -->
+        <item name="windowSplashScreenBackground">@color/white</item>
+
+        <!-- Center icon -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/minenet</item>
+
+        <!-- Theme applied to the Activity right after the splash screen finishes -->
+        <item name="postSplashScreenTheme">@style/Theme.MineNet</item>
+    </style>
 </resources>
