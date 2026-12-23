@@ -1,6 +1,7 @@
 package com.example.minenet;
 
 import android.content.Context;
+import android.content.Intent;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -9,9 +10,12 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.io.File;
@@ -62,10 +66,28 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
             holder.tvTimestamp.setText("Just now");
         }
 
-        // Load media image if exists
-        if (post.getMediaPath() != null && !post.getMediaPath().isEmpty()) {
+        // Load media images
+        List<String> mediaPaths = post.getMediaPaths();
+        if (mediaPaths != null && mediaPaths.size() > 1) {
+            holder.ivMedia.setVisibility(View.GONE);
+            holder.rvMediaList.setVisibility(View.VISIBLE);
+
+            PostImageAdapter mediaAdapter = new PostImageAdapter(context, mediaPaths, false);
+            holder.rvMediaList.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false));
+            holder.rvMediaList.setAdapter(mediaAdapter);
+        } else if (mediaPaths != null && mediaPaths.size() == 1) {
+            holder.rvMediaList.setVisibility(View.GONE);
             holder.ivMedia.setVisibility(View.VISIBLE);
-            Object mediaModel = post.getMediaPath().startsWith("http") ? post.getMediaPath() : new File(post.getMediaPath());
+
+            String mediaPath = mediaPaths.get(0);
+            Object mediaModel;
+            if (mediaPath.startsWith("data:") || mediaPath.startsWith("http") || mediaPath.startsWith("content:")) {
+                mediaModel = mediaPath;
+            } else {
+                File imgFile = new File(mediaPath);
+                mediaModel = imgFile.exists() ? imgFile : R.drawable.minenet;
+            }
+
             Glide.with(context)
                     .load(mediaModel)
                     .placeholder(R.drawable.minenet)
@@ -73,6 +95,7 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
                     .into(holder.ivMedia);
         } else {
             holder.ivMedia.setVisibility(View.GONE);
+            holder.rvMediaList.setVisibility(View.GONE);
         }
 
         // Reset avatar to default placeholder first
@@ -112,9 +135,24 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
                     .addOnFailureListener(e -> Log.e(TAG, "Error fetching user doc for " + authorId, e));
         }
 
-        // Disabled clicking on other users' profiles for now
-        holder.ivAvatar.setOnClickListener(null);
-        holder.tvUsername.setOnClickListener(null);
+        // Link to UserProfile or OtherUserProfile screen when clicking avatar or username
+        View.OnClickListener profileClickListener = v -> {
+            FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+            String currentUid = (currentUser != null) ? currentUser.getUid() : "";
+
+            if (authorId != null && authorId.equals(currentUid)) {
+                Intent intent = new Intent(context, UserProfile.class);
+                context.startActivity(intent);
+            } else if (authorId != null && !authorId.isEmpty()) {
+                Intent intent = new Intent(context, OtherUserProfile.class);
+                intent.putExtra("AUTHOR_ID", authorId);
+                intent.putExtra("AUTHOR_NAME", authorName);
+                context.startActivity(intent);
+            }
+        };
+
+        holder.ivAvatar.setOnClickListener(profileClickListener);
+        holder.tvUsername.setOnClickListener(profileClickListener);
     }
 
     @Override
@@ -125,6 +163,7 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
     public static class PostViewHolder extends RecyclerView.ViewHolder {
         TextView tvUsername, tvCaption, tvTimestamp;
         ImageView ivAvatar, ivMedia;
+        RecyclerView rvMediaList;
 
         public PostViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -133,6 +172,7 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
             tvTimestamp = itemView.findViewById(R.id.tvPostTimestamp);
             ivAvatar = itemView.findViewById(R.id.ivPostAvatar);
             ivMedia = itemView.findViewById(R.id.ivPostMedia);
+            rvMediaList = itemView.findViewById(R.id.rvPostMediaList);
         }
     }
 }

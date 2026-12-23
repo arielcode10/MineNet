@@ -4,12 +4,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.text.InputType;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.View;
 import android.widget.EditText;
-import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
@@ -33,6 +32,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // Handle the splash screen transition.
         androidx.core.splashscreen.SplashScreen.installSplashScreen(this);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
@@ -81,25 +81,27 @@ public class MainActivity extends AppCompatActivity {
 
     private void showAuthDialog(boolean isLogin) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle(isLogin ? "Login" : "Sign Up");
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_auth, null);
+        builder.setView(dialogView);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(50, 40, 50, 10);
+        AlertDialog dialog = builder.create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
 
-        final EditText emailInput = new EditText(this);
-        emailInput.setHint("Email");
-        emailInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        layout.addView(emailInput);
+        TextView tvTitle = dialogView.findViewById(R.id.tvAuthTitle);
+        EditText emailInput = dialogView.findViewById(R.id.etAuthEmail);
+        EditText passwordInput = dialogView.findViewById(R.id.etAuthPassword);
+        View btnCancel = dialogView.findViewById(R.id.btnAuthCancel);
+        View btnSubmit = dialogView.findViewById(R.id.btnAuthSubmit);
+        TextView tvSubmitText = dialogView.findViewById(R.id.tvAuthSubmitText);
 
-        final EditText passwordInput = new EditText(this);
-        passwordInput.setHint("Password (6+ characters)");
-        passwordInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        layout.addView(passwordInput);
+        tvTitle.setText(isLogin ? R.string.login_title : R.string.signup_title);
+        tvSubmitText.setText(isLogin ? R.string.login : R.string.sign_up);
 
-        builder.setView(layout);
+        btnCancel.setOnClickListener(v -> dialog.dismiss());
 
-        builder.setPositiveButton(isLogin ? "Login" : "Sign Up", (dialog, which) -> {
+        btnSubmit.setOnClickListener(v -> {
             String email = emailInput.getText().toString().trim();
             String password = passwordInput.getText().toString().trim();
 
@@ -107,6 +109,8 @@ public class MainActivity extends AppCompatActivity {
                 Toast.makeText(MainActivity.this, "Please enter email and password", Toast.LENGTH_SHORT).show();
                 return;
             }
+
+            dialog.dismiss();
 
             if (mAuth != null) {
                 if (isLogin) {
@@ -139,9 +143,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        builder.setNegativeButton("Cancel", (dialog, which) -> dialog.cancel());
-
-        builder.show();
+        dialog.show();
     }
 
     private void handleLocalAuth(String email, boolean isLogin) {

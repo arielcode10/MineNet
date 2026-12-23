@@ -3,17 +3,24 @@ package com.example.minenet;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
-import android.text.InputType;
+import android.util.Base64;
 import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.Spinner;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.AppCompatButton;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -26,7 +33,9 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +49,11 @@ public class Media extends AppCompatActivity {
     private PostAdapter postAdapter;
     private List<PostModel> postList;
     private ImageView ivToolbarProfile;
+
+    private ActivityResultLauncher<String> mGetMultipleImages;
+    private final List<String> selectedImagePaths = new ArrayList<>();
+    private PostImageAdapter selectedImageAdapter;
+    private RecyclerView rvSelectedPhotos;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,10 +80,37 @@ public class Media extends AppCompatActivity {
         View btnAddPost = findViewById(R.id.btnAddPost);
         btnAddPost.setOnClickListener(v -> showAddPostDialog());
 
+        // Bottom Navigation setup
+        AppCompatButton btnHome = findViewById(R.id.btnNavHome);
+        AppCompatButton btnProfile = findViewById(R.id.btnNavProfile);
+
+        btnProfile.setOnClickListener(v -> {
+            Intent intent = new Intent(Media.this, UserProfile.class);
+            startActivity(intent);
+        });
+
         ivToolbarProfile = findViewById(R.id.ivToolbarProfile);
         ivToolbarProfile.setOnClickListener(v -> {
             Intent intent = new Intent(Media.this, UserProfile.class);
             startActivity(intent);
+        });
+
+        // Register multi-photo picker launcher
+        mGetMultipleImages = registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
+            if (uris != null && !uris.isEmpty()) {
+                for (Uri uri : uris) {
+                    String base64Uri = convertUriToBase64(uri);
+                    if (base64Uri != null) {
+                        selectedImagePaths.add(base64Uri);
+                    }
+                }
+                if (selectedImageAdapter != null) {
+                    selectedImageAdapter.notifyDataSetChanged();
+                }
+                if (rvSelectedPhotos != null) {
+                    rvSelectedPhotos.setVisibility(selectedImagePaths.isEmpty() ? View.GONE : View.VISIBLE);
+                }
+            }
         });
 
         loadToolbarProfilePicture();
@@ -83,6 +124,24 @@ public class Media extends AppCompatActivity {
         loadPosts();
     }
 
+    private String convertUriToBase64(Uri uri) {
+        if (uri == null) return null;
+        try (InputStream inputStream = getContentResolver().openInputStream(uri)) {
+            if (inputStream == null) return uri.toString();
+            ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream();
+            byte[] buffer = new byte[1024];
+            int len;
+            while ((len = inputStream.read(buffer)) != -1) {
+                byteBuffer.write(buffer, 0, len);
+            }
+            byte[] imageBytes = byteBuffer.toByteArray();
+            String base64Image = Base64.encodeToString(imageBytes, Base64.DEFAULT);
+            return "data:image/jpeg;base64," + base64Image;
+        } catch (Exception e) {
+            return uri.toString();
+        }
+    }
+
     private void loadToolbarProfilePicture() {
         FirebaseUser currentUser = mAuth.getCurrentUser();
         String docId = (currentUser != null) ? currentUser.getUid() : "profile";
@@ -92,7 +151,7 @@ public class Media extends AppCompatActivity {
                     if (documentSnapshot.exists()) {
                         String imagePath = documentSnapshot.getString("profile_image_path");
                         if (imagePath != null && !imagePath.isEmpty()) {
-                            Object imageModel = imagePath.startsWith("http") ? imagePath : new File(imagePath);
+                            Object imageModel = imagePath.startsWith("data:") || imagePath.startsWith("http") ? imagePath : new File(imagePath);
                             Glide.with(this)
                                     .load(imageModel)
                                     .placeholder(R.drawable.minenet)
@@ -104,7 +163,7 @@ public class Media extends AppCompatActivity {
                     // Fallback to local shared preferences
                     String savedImage = sharedPreferences.getString("profile_image_path", null);
                     if (savedImage != null && !savedImage.isEmpty()) {
-                        Object imageModel = savedImage.startsWith("http") ? savedImage : new File(savedImage);
+                        Object imageModel = savedImage.startsWith("data:") || savedImage.startsWith("http") ? savedImage : new File(savedImage);
                         Glide.with(this)
                                 .load(imageModel)
                                 .placeholder(R.drawable.minenet)
@@ -134,58 +193,121 @@ public class Media extends AppCompatActivity {
     }
 
     private void showAddPostDialog() {
+        selectedImagePaths.clear();
+
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Create New Post");
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_add_post, null);
+        builder.setView(dialogView);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(50, 40, 50, 10);
+        AlertDialog dialog = builder.create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
 
-        final EditText captionInput = new EditText(this);
-        captionInput.setHint("Caption");
-        captionInput.setInputType(InputType.TYPE_CLASS_TEXT);
-        layout.addView(captionInput);
+        Spinner spinnerFormat = dialogView.findViewById(R.id.spinnerPostFormat);
+        EditText etCaption = dialogView.findViewById(R.id.etAddPostCaption);
+        LinearLayout layoutMediaSection = dialogView.findViewById(R.id.layoutMediaSection);
+        View btnSelectPhotos = dialogView.findViewById(R.id.btnSelectPhotos);
+        rvSelectedPhotos = dialogView.findViewById(R.id.rvSelectedPhotos);
+        EditText etImageUrl = dialogView.findViewById(R.id.etAddPostImageUrl);
+        View btnCancel = dialogView.findViewById(R.id.btnAddPostCancel);
+        View btnSubmit = dialogView.findViewById(R.id.btnAddPostSubmit);
 
-        final EditText typeInput = new EditText(this);
-        typeInput.setHint("Post Type (e.g. text / image)");
-        typeInput.setText("image");
-        layout.addView(typeInput);
+        // Format selection list adapter
+        String[] formats = new String[]{
+                getString(R.string.format_text),
+                getString(R.string.format_photo),
+                getString(R.string.format_video),
+                getString(R.string.format_build)
+        };
+        ArrayAdapter<String> formatAdapter = new ArrayAdapter<>(this, R.layout.spinner_item, formats);
+        formatAdapter.setDropDownViewResource(R.layout.spinner_dropdown_item);
+        spinnerFormat.setAdapter(formatAdapter);
+        spinnerFormat.setSelection(1); // Default to Photo(s)
 
-        final EditText imagePathInput = new EditText(this);
-        imagePathInput.setHint("Image URL or Path (optional)");
-        layout.addView(imagePathInput);
+        spinnerFormat.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (position == 0) { // Text only format
+                    layoutMediaSection.setVisibility(View.GONE);
+                } else {
+                    layoutMediaSection.setVisibility(View.VISIBLE);
+                }
+            }
 
-        builder.setView(layout);
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
 
-        builder.setPositiveButton("Post", (dialog, which) -> {
-            String caption = captionInput.getText().toString().trim();
-            String postType = typeInput.getText().toString().trim();
-            String imagePath = imagePathInput.getText().toString().trim();
+        // Setup horizontal recycler view for previewing selected photos
+        rvSelectedPhotos.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
+        selectedImageAdapter = new PostImageAdapter(this, selectedImagePaths, true);
+        selectedImageAdapter.setOnImageRemoveListener(position -> {
+            if (position >= 0 && position < selectedImagePaths.size()) {
+                selectedImagePaths.remove(position);
+                selectedImageAdapter.notifyDataSetChanged();
+                rvSelectedPhotos.setVisibility(selectedImagePaths.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+        });
+        rvSelectedPhotos.setAdapter(selectedImageAdapter);
+
+        btnSelectPhotos.setOnClickListener(v -> mGetMultipleImages.launch("image/*"));
+
+        btnCancel.setOnClickListener(v -> dialog.dismiss());
+
+        btnSubmit.setOnClickListener(v -> {
+            String caption = etCaption.getText().toString().trim();
+            int selectedPosition = spinnerFormat.getSelectedItemPosition();
+            String postType;
+            switch (selectedPosition) {
+                case 0:
+                    postType = "text";
+                    break;
+                case 2:
+                    postType = "video";
+                    break;
+                case 3:
+                    postType = "build";
+                    break;
+                default:
+                    postType = "image";
+                    break;
+            }
+
+            String imageUrlInput = etImageUrl.getText().toString().trim();
 
             if (caption.isEmpty()) {
                 Toast.makeText(this, "Caption cannot be empty", Toast.LENGTH_SHORT).show();
                 return;
             }
 
-            savePostToFirestore(caption, postType, imagePath);
+            List<String> finalMediaPaths = new ArrayList<>(selectedImagePaths);
+            if (!imageUrlInput.isEmpty()) {
+                finalMediaPaths.add(imageUrlInput);
+            }
+
+            savePostToFirestore(caption, postType, finalMediaPaths);
+            dialog.dismiss();
         });
 
-        builder.setNegativeButton("Cancel", (dialog, which) -> dialog.cancel());
-        builder.show();
+        dialog.show();
     }
 
-    private void savePostToFirestore(String caption, String postType, String imagePath) {
+    private void savePostToFirestore(String caption, String postType, List<String> mediaPaths) {
         FirebaseUser currentUser = mAuth.getCurrentUser();
         String uid = (currentUser != null) ? currentUser.getUid() : "local_user";
         String authorName = (currentUser != null && currentUser.getEmail() != null) ? currentUser.getEmail() : "Player";
         String postId = "post_" + System.currentTimeMillis();
+
+        String primaryMediaPath = (mediaPaths != null && !mediaPaths.isEmpty()) ? mediaPaths.get(0) : "";
 
         Map<String, Object> postData = new HashMap<>();
         postData.put("id", uid);
         postData.put("author_name", authorName);
         postData.put("caption", caption);
         postData.put("media_type", postType);
-        postData.put("media_path", imagePath);
+        postData.put("media_path", primaryMediaPath);
+        postData.put("media_paths", mediaPaths);
         postData.put("post_id", postId);
         postData.put("timestamp", String.valueOf(System.currentTimeMillis()));
 
@@ -199,7 +321,8 @@ public class Media extends AppCompatActivity {
                     PostModel localPost = new PostModel();
                     localPost.setCaption(caption);
                     localPost.setMedia_type(postType);
-                    localPost.setMedia_path(imagePath);
+                    localPost.setMedia_path(primaryMediaPath);
+                    localPost.setMedia_paths(mediaPaths);
                     localPost.setId(uid);
                     localPost.setAuthor_name(authorName);
                     localPost.setPost_id(postId);
