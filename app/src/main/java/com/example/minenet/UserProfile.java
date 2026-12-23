@@ -5,12 +5,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.InputType;
 import android.util.Base64;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -19,6 +17,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.AppCompatButton;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -74,6 +73,16 @@ public class UserProfile extends AppCompatActivity {
         profileImageView = findViewById(R.id.imageView2);
         View editProfileButton = findViewById(R.id.btnEditProfile);
         View logoutButton = findViewById(R.id.button);
+
+        // Bottom Navigation setup
+        AppCompatButton btnHome = findViewById(R.id.btnNavHome);
+        AppCompatButton btnProfile = findViewById(R.id.btnNavProfile);
+
+        btnHome.setOnClickListener(v -> {
+            Intent intent = new Intent(UserProfile.this, Media.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+        });
 
         // Register image picker launcher
         mGetContent = registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
@@ -180,8 +189,9 @@ public class UserProfile extends AppCompatActivity {
     }
 
     private void saveProfilePictureAsBase64(Uri imageUri) {
-        try (InputStream inputStream = getContentResolver().openInputStream(imageUri);
-             ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream()) {
+        try (InputStream inputStream = getContentResolver().openInputStream(imageUri)) {
+            if (inputStream == null) return;
+            ByteArrayOutputStream byteBuffer = new ByteArrayOutputStream();
             byte[] buffer = new byte[1024];
             int len;
             while ((len = inputStream.read(buffer)) != -1) {
@@ -226,37 +236,43 @@ public class UserProfile extends AppCompatActivity {
 
     private void showEditProfileDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("Change Player Profile");
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_edit_profile, null);
+        builder.setView(dialogView);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(50, 40, 50, 10);
+        AlertDialog dialog = builder.create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
 
-        final EditText usernameInput = new EditText(this);
-        usernameInput.setHint("Username");
-        usernameInput.setInputType(InputType.TYPE_CLASS_TEXT);
-        layout.addView(usernameInput);
+        final EditText usernameInput = dialogView.findViewById(R.id.etProfileUsername);
+        final EditText bioInput = dialogView.findViewById(R.id.etProfileBio);
+        View btnCancel = dialogView.findViewById(R.id.btnProfileCancel);
+        View btnSave = dialogView.findViewById(R.id.btnProfileSave);
 
-        final EditText bioInput = new EditText(this);
-        bioInput.setHint("Bio (e.g. Building castles in Minecraft)");
-        bioInput.setInputType(InputType.TYPE_CLASS_TEXT);
-        layout.addView(bioInput);
+        String currentUsername = nameTextView.getText().toString();
+        if (!currentUsername.equals("Player Profile")) {
+            usernameInput.setText(currentUsername);
+        }
+        String currentBio = bioTextView.getText().toString();
+        if (!currentBio.equals(getString(R.string.no_bio_yet))) {
+            bioInput.setText(currentBio);
+        }
 
-        builder.setView(layout);
+        btnCancel.setOnClickListener(v -> dialog.dismiss());
 
-        builder.setPositiveButton("Save", (dialog, which) -> {
+        btnSave.setOnClickListener(v -> {
             String newUsername = usernameInput.getText().toString().trim();
             String newBio = bioInput.getText().toString().trim();
 
             if (!newUsername.isEmpty()) {
                 saveProfileToFirebase(newUsername, newBio);
+                dialog.dismiss();
             } else {
                 Toast.makeText(this, "Username cannot be empty", Toast.LENGTH_SHORT).show();
             }
         });
 
-        builder.setNegativeButton("Cancel", (dialog, which) -> dialog.cancel());
-        builder.show();
+        dialog.show();
     }
 
     private void saveProfileToFirebase(String username, String bio) {

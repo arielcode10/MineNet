@@ -15,5 +15,32 @@
     <string name="post_media_desc">Post Media</string>
     <string name="plus_symbol">+</string>
     <string name="just_now">Just now</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_profile">Profile</string>
     <string name="default_web_client_id" translatable="false">YOUR_WEB_CLIENT_ID</string>
+
+    <string name="remove_image">Remove image</string>
+    <string name="create_new_post">Create New Post</string>
+    <string name="publish_post">Publish Post</string>
+    <string name="select_post_format">Select Post Format</string>
+    <string name="caption">Caption</string>
+    <string name="caption_hint">What\'s on your mind? (e.g. Check out my new castle build!)</string>
+    <string name="upload_photos">Upload Photos</string>
+    <string name="choose_photos">📷 Choose Photo(s) from Gallery</string>
+    <string name="or_enter_url">Or Enter Image URL / Path (Optional)</string>
+    <string name="url_hint">https://example.com/image.jpg</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="login_title">Login to MineNet</string>
+    <string name="signup_title">Sign Up for MineNet</string>
+    <string name="auth_subtitle">Enter your credentials to continue</string>
+    <string name="email_address">Email Address</string>
+    <string name="email_hint">player@minenet.com</string>
+    <string name="password">Password</string>
+    <string name="password_hint">•••••••• (6+ characters)</string>
+
+    <string name="format_text">📝 Text</string>
+    <string name="format_photo">📷 Photo(s)</string>
+    <string name="format_video">🎬 Video</string>
+    <string name="format_build">🎮 Build / Screenshot</string>
 </resources>
