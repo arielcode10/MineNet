@@ -43,4 +43,14 @@
     <string name="format_photo">📷 Photo(s)</string>
     <string name="format_video">🎬 Video</string>
     <string name="format_build">🎮 Build / Screenshot</string>
+
+    <string name="my_posts">My Posts</string>
+    <string name="user_posts">Posts</string>
+    <string name="no_posts_yet">No posts uploaded yet</string>
+    <string name="edit_post">Edit Post</string>
+    <string name="delete_post">Delete Post</string>
+    <string name="save_changes">Save Changes</string>
+    <string name="delete_post_confirm">Are you sure you want to delete this post?</string>
+    <string name="update_caption_subtitle">Update your post caption</string>
+    <string name="post_options">Post options</string>
 </resources>

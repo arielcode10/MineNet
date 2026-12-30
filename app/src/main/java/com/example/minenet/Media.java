@@ -182,7 +182,7 @@ public class Media extends AppCompatActivity {
                     postList.clear();
                     for (QueryDocumentSnapshot doc : queryDocumentSnapshots) {
                         PostModel post = doc.toObject(PostModel.class);
-                        post.setId(doc.getId());
+                        post.setDocumentId(doc.getId());
                         postList.add(post);
                     }
                     postAdapter.notifyDataSetChanged();
