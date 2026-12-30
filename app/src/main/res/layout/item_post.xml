@@ -42,11 +42,29 @@
         android:id="@+id/tvPostTimestamp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginEnd="4dp"
         android:text="@string/just_now"
         android:textColor="#888888"
         android:textSize="12sp"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toBottomOf="@+id/ivPostAvatar"
+        app:layout_constraintEnd_toStartOf="@+id/ivPostMore"
         app:layout_constraintTop_toTopOf="@+id/ivPostAvatar" />
+
+    <!-- Options Button (Edit/Delete) -->
+    <ImageView
+        android:id="@+id/ivPostMore"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:clickable="true"
+        android:contentDescription="@string/post_options"
+        android:focusable="true"
+        android:padding="4dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@+id/ivPostAvatar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@+id/ivPostAvatar"
+        app:srcCompat="@android:drawable/ic_menu_more" />
 
     <!-- Post Caption -->
     <TextView

@@ -6,10 +6,14 @@ import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.PopupMenu;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -64,6 +68,18 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
             }
         } else {
             holder.tvTimestamp.setText("Just now");
+        }
+
+        // Show edit/delete options button only if the current user is the author
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        String currentUid = (currentUser != null) ? currentUser.getUid() : "";
+
+        if (authorId != null && authorId.equals(currentUid)) {
+            holder.ivPostMore.setVisibility(View.VISIBLE);
+            holder.ivPostMore.setOnClickListener(v -> showPostPopupMenu(holder.ivPostMore, post, holder.getBindingAdapterPosition()));
+        } else {
+            holder.ivPostMore.setVisibility(View.GONE);
+            holder.ivPostMore.setOnClickListener(null);
         }
 
         // Load media images
@@ -137,9 +153,6 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
 
         // Link to UserProfile or OtherUserProfile screen when clicking avatar or username
         View.OnClickListener profileClickListener = v -> {
-            FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
-            String currentUid = (currentUser != null) ? currentUser.getUid() : "";
-
             if (authorId != null && authorId.equals(currentUid)) {
                 Intent intent = new Intent(context, UserProfile.class);
                 context.startActivity(intent);
@@ -155,6 +168,108 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
         holder.tvUsername.setOnClickListener(profileClickListener);
     }
 
+    private void showPostPopupMenu(View anchor, PostModel post, int position) {
+        PopupMenu popupMenu = new PopupMenu(context, anchor);
+        popupMenu.getMenu().add(0, 1, 0, context.getString(R.string.edit_post));
+        popupMenu.getMenu().add(0, 2, 1, context.getString(R.string.delete_post));
+
+        popupMenu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) {
+                showEditPostDialog(post, position);
+                return true;
+            } else if (item.getItemId() == 2) {
+                showDeletePostConfirmation(post, position);
+                return true;
+            }
+            return false;
+        });
+        popupMenu.show();
+    }
+
+    private void showEditPostDialog(PostModel post, int position) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        View dialogView = LayoutInflater.from(context).inflate(R.layout.dialog_edit_post, null);
+        builder.setView(dialogView);
+
+        AlertDialog dialog = builder.create();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        EditText etCaption = dialogView.findViewById(R.id.etEditPostCaption);
+        View btnCancel = dialogView.findViewById(R.id.btnEditPostCancel);
+        View btnSave = dialogView.findViewById(R.id.btnEditPostSave);
+
+        if (post.getCaption() != null) {
+            etCaption.setText(post.getCaption());
+        }
+
+        btnCancel.setOnClickListener(v -> dialog.dismiss());
+
+        btnSave.setOnClickListener(v -> {
+            String newCaption = etCaption.getText().toString().trim();
+            if (newCaption.isEmpty()) {
+                Toast.makeText(context, "Caption cannot be empty", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            String docId = post.getDocumentId();
+            if (docId == null || docId.isEmpty()) {
+                docId = post.getId();
+            }
+
+            if (docId != null && !docId.isEmpty()) {
+                db.collection("Posts").document(docId)
+                        .update("caption", newCaption)
+                        .addOnSuccessListener(aVoid -> {
+                            post.setCaption(newCaption);
+                            notifyItemChanged(position);
+                            Toast.makeText(context, "Post updated successfully", Toast.LENGTH_SHORT).show();
+                            dialog.dismiss();
+                        })
+                        .addOnFailureListener(e -> {
+                            Toast.makeText(context, "Failed to update post: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        });
+            } else {
+                Toast.makeText(context, "Unable to update post: missing document ID", Toast.LENGTH_SHORT).show();
+                dialog.dismiss();
+            }
+        });
+
+        dialog.show();
+    }
+
+    private void showDeletePostConfirmation(PostModel post, int position) {
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.delete_post)
+                .setMessage(R.string.delete_post_confirm)
+                .setPositiveButton(R.string.delete_post, (dialog, which) -> {
+                    String docId = post.getDocumentId();
+                    if (docId == null || docId.isEmpty()) {
+                        docId = post.getId();
+                    }
+                    if (docId != null && !docId.isEmpty()) {
+                        db.collection("Posts").document(docId)
+                                .delete()
+                                .addOnSuccessListener(aVoid -> {
+                                    if (position >= 0 && position < postList.size()) {
+                                        postList.remove(position);
+                                        notifyItemRemoved(position);
+                                        notifyItemRangeChanged(position, postList.size());
+                                    }
+                                    Toast.makeText(context, "Post deleted", Toast.LENGTH_SHORT).show();
+                                })
+                                .addOnFailureListener(e -> {
+                                    Toast.makeText(context, "Failed to delete post: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                                });
+                    } else {
+                        Toast.makeText(context, "Unable to delete post: missing document ID", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
     @Override
     public int getItemCount() {
         return postList.size();
@@ -162,7 +277,7 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
 
     public static class PostViewHolder extends RecyclerView.ViewHolder {
         TextView tvUsername, tvCaption, tvTimestamp;
-        ImageView ivAvatar, ivMedia;
+        ImageView ivAvatar, ivMedia, ivPostMore;
         RecyclerView rvMediaList;
 
         public PostViewHolder(@NonNull View itemView) {
@@ -172,6 +287,7 @@ public class PostAdapter extends RecyclerView.Adapter<PostAdapter.PostViewHolder
             tvTimestamp = itemView.findViewById(R.id.tvPostTimestamp);
             ivAvatar = itemView.findViewById(R.id.ivPostAvatar);
             ivMedia = itemView.findViewById(R.id.ivPostMedia);
+            ivPostMore = itemView.findViewById(R.id.ivPostMore);
             rvMediaList = itemView.findViewById(R.id.rvPostMediaList);
         }
     }

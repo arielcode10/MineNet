@@ -6,6 +6,7 @@ import java.util.List;
 
 public class PostModel {
     private String id; // Author's Firebase UID
+    private String documentId; // Firestore Document ID
     private String author_name; // Author's email or display name
     private String caption;
     private String media_type;
@@ -18,6 +19,9 @@ public class PostModel {
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
+
+    public String getDocumentId() { return documentId; }
+    public void setDocumentId(String documentId) { this.documentId = documentId; }
 
     public String getAuthor_name() { return author_name; }
     public void setAuthor_name(String author_name) { this.author_name = author_name; }

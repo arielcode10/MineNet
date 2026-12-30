@@ -21,16 +21,21 @@ import androidx.appcompat.widget.AppCompatButton;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class UserProfile extends AppCompatActivity {
@@ -48,6 +53,11 @@ public class UserProfile extends AppCompatActivity {
     private TextView emailTextView;
     private TextView bioTextView;
     private ImageView profileImageView;
+
+    private RecyclerView rvUserPosts;
+    private TextView tvNoPosts;
+    private PostAdapter postAdapter;
+    private List<PostModel> userPostList;
 
     private ActivityResultLauncher<String> mGetContent;
 
@@ -74,9 +84,16 @@ public class UserProfile extends AppCompatActivity {
         View editProfileButton = findViewById(R.id.btnEditProfile);
         View logoutButton = findViewById(R.id.button);
 
+        // Posts RecyclerView setup
+        rvUserPosts = findViewById(R.id.rvUserPosts);
+        tvNoPosts = findViewById(R.id.tvNoPosts);
+        userPostList = new ArrayList<>();
+        rvUserPosts.setLayoutManager(new LinearLayoutManager(this));
+        postAdapter = new PostAdapter(this, userPostList);
+        rvUserPosts.setAdapter(postAdapter);
+
         // Bottom Navigation setup
         AppCompatButton btnHome = findViewById(R.id.btnNavHome);
-        AppCompatButton btnProfile = findViewById(R.id.btnNavProfile);
 
         btnHome.setOnClickListener(v -> {
             Intent intent = new Intent(UserProfile.this, Media.class);
@@ -92,6 +109,7 @@ public class UserProfile extends AppCompatActivity {
         });
 
         loadUserProfile();
+        loadUserPosts();
 
         profileImageView.setOnClickListener(v -> mGetContent.launch("image/*"));
         editProfileButton.setOnClickListener(v -> showEditProfileDialog());
@@ -108,6 +126,46 @@ public class UserProfile extends AppCompatActivity {
             startActivity(intent);
             finish();
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        loadUserProfile();
+        loadUserPosts();
+    }
+
+    private void loadUserPosts() {
+        FirebaseUser currentUser = mAuth.getCurrentUser();
+        if (currentUser == null) {
+            if (tvNoPosts != null) tvNoPosts.setVisibility(View.VISIBLE);
+            if (rvUserPosts != null) rvUserPosts.setVisibility(View.GONE);
+            return;
+        }
+        String currentUid = currentUser.getUid();
+
+        db.collection("Posts")
+                .whereEqualTo("id", currentUid)
+                .get()
+                .addOnSuccessListener(queryDocumentSnapshots -> {
+                    userPostList.clear();
+                    for (QueryDocumentSnapshot doc : queryDocumentSnapshots) {
+                        PostModel post = doc.toObject(PostModel.class);
+                        post.setDocumentId(doc.getId());
+                        userPostList.add(post);
+                    }
+                    if (userPostList.isEmpty()) {
+                        if (tvNoPosts != null) tvNoPosts.setVisibility(View.VISIBLE);
+                        if (rvUserPosts != null) rvUserPosts.setVisibility(View.GONE);
+                    } else {
+                        if (tvNoPosts != null) tvNoPosts.setVisibility(View.GONE);
+                        if (rvUserPosts != null) rvUserPosts.setVisibility(View.VISIBLE);
+                    }
+                    postAdapter.notifyDataSetChanged();
+                })
+                .addOnFailureListener(e -> {
+                    Toast.makeText(this, "Error loading posts: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
     }
 
     private void loadUserProfile() {

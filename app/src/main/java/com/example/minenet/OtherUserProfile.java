@@ -2,6 +2,7 @@ package com.example.minenet;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -12,17 +13,27 @@ import androidx.appcompat.widget.AppCompatButton;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 public class OtherUserProfile extends AppCompatActivity {
 
     private FirebaseFirestore db;
     private ImageView ivOtherAvatar;
     private TextView tvOtherUsername, tvOtherBio;
+
+    private RecyclerView rvOtherUserPosts;
+    private TextView tvOtherNoPosts;
+    private PostAdapter postAdapter;
+    private List<PostModel> otherUserPostList;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,6 +52,13 @@ public class OtherUserProfile extends AppCompatActivity {
         ivOtherAvatar = findViewById(R.id.ivOtherAvatar);
         tvOtherUsername = findViewById(R.id.tvOtherUsername);
         tvOtherBio = findViewById(R.id.tvOtherBio);
+
+        rvOtherUserPosts = findViewById(R.id.rvOtherUserPosts);
+        tvOtherNoPosts = findViewById(R.id.tvOtherNoPosts);
+        otherUserPostList = new ArrayList<>();
+        rvOtherUserPosts.setLayoutManager(new LinearLayoutManager(this));
+        postAdapter = new PostAdapter(this, otherUserPostList);
+        rvOtherUserPosts.setAdapter(postAdapter);
 
         // Bottom Nav setup
         AppCompatButton btnHome = findViewById(R.id.btnNavHome);
@@ -67,9 +85,35 @@ public class OtherUserProfile extends AppCompatActivity {
 
         if (authorId != null && !authorId.isEmpty()) {
             loadOtherUserProfile(authorId, authorName);
+            loadOtherUserPosts(authorId);
         } else {
             Toast.makeText(this, "User not found", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void loadOtherUserPosts(String authorId) {
+        db.collection("Posts")
+                .whereEqualTo("id", authorId)
+                .get()
+                .addOnSuccessListener(queryDocumentSnapshots -> {
+                    otherUserPostList.clear();
+                    for (QueryDocumentSnapshot doc : queryDocumentSnapshots) {
+                        PostModel post = doc.toObject(PostModel.class);
+                        post.setDocumentId(doc.getId());
+                        otherUserPostList.add(post);
+                    }
+                    if (otherUserPostList.isEmpty()) {
+                        if (tvOtherNoPosts != null) tvOtherNoPosts.setVisibility(View.VISIBLE);
+                        if (rvOtherUserPosts != null) rvOtherUserPosts.setVisibility(View.GONE);
+                    } else {
+                        if (tvOtherNoPosts != null) tvOtherNoPosts.setVisibility(View.GONE);
+                        if (rvOtherUserPosts != null) rvOtherUserPosts.setVisibility(View.VISIBLE);
+                    }
+                    postAdapter.notifyDataSetChanged();
+                })
+                .addOnFailureListener(e -> {
+                    Toast.makeText(this, "Error loading posts: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
     }
 
     private void loadOtherUserProfile(String authorId, String fallbackName) {
